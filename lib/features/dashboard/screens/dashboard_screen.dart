@@ -95,7 +95,7 @@ class DashboardScreen extends ConsumerWidget {
                       TextSpan(text: 'Akademik'),
                       TextSpan(
                         text: 'Q',
-                        style: TextStyle(color: Color(0xFF80CBC4)),
+                        style: TextStyle(color: Color(0xFFFDE68A)),
                       ),
                     ],
                   ),

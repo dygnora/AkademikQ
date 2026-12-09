@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 class AppTheme {
   const AppTheme._();
 
-  static const Color primaryColor = Color(0xFF1E4E79);
-  static const Color secondaryColor = Color(0xFF2B7A78);
-  static const Color surfaceColor = Color(0xFFF6F8FB);
-  static const Color darkSurfaceColor = Color(0xFF101418);
-  static const Color darkCardColor = Color(0xFF1A2026);
+  static const Color primaryColor = Color(0xFFD97706);
+  static const Color secondaryColor = Color(0xFFB45309);
+  static const Color surfaceColor = Color(0xFFFFFBF5);
+  static const Color darkSurfaceColor = Color(0xFF141210);
+  static const Color darkCardColor = Color(0xFF1F1B17);
   static const Color errorColor = Color(0xFFB3261E);
 
   static ThemeData get lightTheme {
@@ -25,8 +25,8 @@ class AppTheme {
       scaffoldBackground: surfaceColor,
       cardColor: Colors.white,
       borderColor: Colors.grey.shade200,
-      appBarBackground: colorScheme.primary,
-      appBarForeground: colorScheme.onPrimary,
+      appBarBackground: const Color(0xFFB45309),
+      appBarForeground: Colors.white,
     );
   }
 
@@ -43,7 +43,7 @@ class AppTheme {
       scaffoldBackground: darkSurfaceColor,
       cardColor: darkCardColor,
       borderColor: Colors.white12,
-      appBarBackground: const Color(0xFF16273A),
+      appBarBackground: const Color(0xFF2D2212),
       appBarForeground: Colors.white,
     );
   }
