@@ -11,6 +11,7 @@ import '../../../shared/widgets/status_badge.dart';
 import '../../attendance/controllers/attendance_providers.dart';
 import '../../attendance/screens/attendance_screen.dart';
 import '../../self_assessment/screens/self_assessment_screen.dart';
+import 'edit_respondent_screen.dart';
 
 class RespondentDetailScreen extends ConsumerStatefulWidget {
   const RespondentDetailScreen({
@@ -132,11 +133,38 @@ class _RespondentDetailScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        respondent.fullName,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              respondent.fullName,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
                             ),
+                          ),
+                          IconButton(
+                            tooltip: 'Edit Identitas Responden',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () async {
+                              final hasAttendance = attendanceAsync.value
+                                      ?.recordsByCourseId.isNotEmpty ??
+                                  false;
+                              final changed = await Navigator.of(context).push<bool>(
+                                MaterialPageRoute<bool>(
+                                  builder: (_) => EditRespondentScreen(
+                                    respondent: respondent,
+                                    hasAttendanceRecords: hasAttendance,
+                                  ),
+                                ),
+                              );
+                              if (changed == true && mounted) {
+                                _refreshAll();
+                              }
+                            },
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text('Kode: ${respondent.respondentCode}'),

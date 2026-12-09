@@ -12,12 +12,15 @@ class RespondentRepository {
 
   final SupabaseClient _client;
 
-  Future<bool> existsByNim(String nim) async {
-    final existing = await _client
+  Future<bool> existsByNim(String nim, {String? excludeId}) async {
+    var query = _client
         .from('respondents')
         .select('id')
-        .eq('nim', nim.trim())
-        .maybeSingle();
+        .eq('nim', nim.trim());
+    if (excludeId != null) {
+      query = query.neq('id', excludeId);
+    }
+    final existing = await query.maybeSingle();
     return existing != null;
   }
 
@@ -47,6 +50,33 @@ class RespondentRepository {
         .select()
         .single();
     return Respondent.fromJson(inserted);
+  }
+
+  Future<Respondent> updateRespondent({
+    required String id,
+    required String fullName,
+    required String nim,
+    required ClassType classType,
+    required String studyProgramId,
+    required String concentrationId,
+    required int cohortYear,
+    required bool consentObtained,
+  }) async {
+    final updated = await _client
+        .from('respondents')
+        .update({
+          'full_name': fullName.trim(),
+          'nim': nim.trim(),
+          'class_type': classType.dbValue,
+          'study_program_id': studyProgramId,
+          'concentration_id': concentrationId,
+          'cohort_year': cohortYear,
+          'consent_obtained': consentObtained,
+        })
+        .eq('id', id)
+        .select()
+        .single();
+    return Respondent.fromJson(updated);
   }
 
   Future<Respondent?> fetchById(String id) async {
