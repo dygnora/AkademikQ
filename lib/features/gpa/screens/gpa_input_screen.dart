@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/validators/app_validators.dart';
 import '../../../models/respondent.dart';
 import '../../../repositories/assessment_repository.dart';
+import '../../attendance/screens/attendance_screen.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 import '../../self_assessment/controllers/self_assessment_controller.dart';
 
@@ -86,12 +87,24 @@ class _GpaInputScreenState extends ConsumerState<GpaInputScreen> {
             'Self Assessment dan IPK (${parsedGpa.toStringAsFixed(2)}) untuk ${widget.respondent.fullName} berhasil disimpan dan dikunci.',
           ),
           actions: [
-            FilledButton(
+            TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
                 Navigator.pop(context);
               },
-              child: const Text('Selesai'),
+              child: const Text('Nanti / Selesai'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        AttendanceScreen(respondent: widget.respondent),
+                  ),
+                );
+              },
+              child: const Text('Lanjut Isi Absensi'),
             ),
           ],
         ),

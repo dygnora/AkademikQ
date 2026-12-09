@@ -5,6 +5,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../models/respondent_research_summary.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/supabase_service.dart';
+import '../../history/screens/history_screen.dart';
 import '../../master_management/screens/master_management_screen.dart';
 import '../../respondents/screens/add_respondent_screen.dart';
 
@@ -95,11 +96,9 @@ class DashboardScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Riwayat Responden akan diimplementasikan pada tahap berikutnya.',
-                    ),
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HistoryScreen(),
                   ),
                 );
               },
