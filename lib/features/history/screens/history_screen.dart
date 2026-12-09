@@ -28,6 +28,29 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   int? _cohortFilter;
   AttendanceStatus? _attendanceFilter;
 
+  Future<void> _refreshHistory() async {
+    ref.invalidate(dashboardSummariesProvider);
+    ref.invalidate(allStudyProgramsProvider);
+    ref.invalidate(allConcentrationsProvider);
+    try {
+      await ref.read(dashboardSummariesProvider.future);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Riwayat responden diperbarui.'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memuat ulang: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final summariesAsync = ref.watch(dashboardSummariesProvider);
@@ -45,7 +68,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            onPressed: () => ref.invalidate(dashboardSummariesProvider),
+            onPressed: _refreshHistory,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -134,6 +157,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
           Expanded(
             child: summariesAsync.when(
+              skipLoadingOnRefresh: false,
               data: (items) {
                 final filtered = items.where((r) {
                   if (_searchQuery.isNotEmpty) {

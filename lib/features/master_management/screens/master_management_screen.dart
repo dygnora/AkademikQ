@@ -11,16 +11,36 @@ import '../../../repositories/master_repository.dart';
 import '../controllers/master_providers.dart';
 import 'instruments_tab.dart';
 
-class MasterManagementScreen extends StatelessWidget {
+class MasterManagementScreen extends ConsumerWidget {
   const MasterManagementScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return DefaultTabController(
       length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Pengelolaan Master Data'),
+          actions: [
+            IconButton(
+              tooltip: 'Muat ulang master data',
+              onPressed: () {
+                ref.invalidate(allStudyProgramsProvider);
+                ref.invalidate(activeStudyProgramsProvider);
+                ref.invalidate(concentrationsByProgramProvider);
+                ref.invalidate(activeConcentrationsByProgramProvider);
+                ref.invalidate(coursesByFilterProvider);
+                ref.invalidate(allInstrumentsProvider);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Master data dimuat ulang.'),
+                    duration: Duration(seconds: 1),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
           bottom: const TabBar(
             isScrollable: true,
             labelColor: Colors.white,

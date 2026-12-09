@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../models/answer_option.dart';
 import '../../../models/respondent.dart';
 import '../../../repositories/assessment_repository.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../../gpa/screens/gpa_input_screen.dart';
 import '../controllers/self_assessment_controller.dart';
 
@@ -66,7 +68,20 @@ class _SelfAssessmentScreenState extends ConsumerState<SelfAssessmentScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Self Assessment — ${widget.respondent.fullName}'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Self Assessment'),
+            Text(
+              widget.respondent.fullName,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.normal,
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ),
       ),
       body: sessionAsync.when(
         data: (session) {
@@ -127,8 +142,8 @@ class _SelfAssessmentScreenState extends ConsumerState<SelfAssessmentScreen> {
                     key: ValueKey(question.id),
                     padding: const EdgeInsets.all(20),
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Pertanyaan ${_currentIndex + 1} dari $total',
@@ -140,16 +155,34 @@ class _SelfAssessmentScreenState extends ConsumerState<SelfAssessmentScreen> {
                                   fontWeight: FontWeight.bold,
                                 ),
                           ),
-                          if (question.dimension != null)
-                            Flexible(
-                              child: Chip(
-                                label: Text(
-                                  question.dimension!,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                visualDensity: VisualDensity.compact,
+                          if (question.dimension != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                question.dimension!,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSecondaryContainer,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                               ),
                             ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -287,6 +320,21 @@ class _SelfAssessmentScreenState extends ConsumerState<SelfAssessmentScreen> {
   }
 }
 
+Color _colorForAnswerOption(
+  AnswerOption? option, {
+  required bool isReverseScored,
+}) {
+  if (option == null) return Colors.grey;
+  final level = isReverseScored ? (5 - option.optionOrder) : option.optionOrder;
+  return switch (level) {
+    1 => Colors.red.shade700,
+    2 => Colors.orange.shade800,
+    3 => Colors.blue.shade700,
+    4 => Colors.green.shade700,
+    _ => Colors.grey,
+  };
+}
+
 class _ReviewAnswersView extends StatelessWidget {
   const _ReviewAnswersView({
     required this.session,
@@ -303,7 +351,7 @@ class _ReviewAnswersView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final optionLookup = {
-      for (final o in session.answerOptions) o.id: o.optionLabel,
+      for (final o in session.answerOptions) o.id: o,
     };
 
     return Column(
@@ -323,17 +371,21 @@ class _ReviewAnswersView extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final q = session.questions[index];
-              final ansLabel = optionLookup[selections[q.id]] ?? '-';
+              final option = optionLookup[selections[q.id]];
+              final color = _colorForAnswerOption(
+                option,
+                isReverseScored: q.isReverseScored,
+              );
               return Card(
                 child: ListTile(
                   title: Text('${index + 1}. ${q.questionText}'),
                   subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Jawaban: $ansLabel',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.primary,
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: StatusBadge(
+                        label: option?.optionLabel ?? '-',
+                        color: color,
                       ),
                     ),
                   ),
@@ -369,7 +421,7 @@ class _LockedAssessmentView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final optionLookup = {
-      for (final o in session.answerOptions) o.id: o.optionLabel,
+      for (final o in session.answerOptions) o.id: o,
     };
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -387,10 +439,29 @@ class _LockedAssessmentView extends StatelessWidget {
         const SizedBox(height: 12),
         ...session.questions.asMap().entries.map((entry) {
           final q = entry.value;
+          final option = optionLookup[selections[q.id]];
+          final color = _colorForAnswerOption(
+            option,
+            isReverseScored: q.isReverseScored,
+          );
           return Card(
-            child: ListTile(
-              title: Text('${entry.key + 1}. ${q.questionText}'),
-              subtitle: Text('Jawaban: ${optionLookup[selections[q.id]] ?? '-'}'),
+            margin: const EdgeInsets.only(bottom: 8),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${entry.key + 1}. ${q.questionText}',
+                    style: const TextStyle(fontSize: 15),
+                  ),
+                  const SizedBox(height: 10),
+                  StatusBadge(
+                    label: option?.optionLabel ?? '-',
+                    color: color,
+                  ),
+                ],
+              ),
             ),
           );
         }),

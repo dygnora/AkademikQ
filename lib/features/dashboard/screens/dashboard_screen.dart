@@ -7,6 +7,8 @@ import '../../../services/auth_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../history/screens/history_screen.dart';
+import '../../master_management/controllers/master_providers.dart';
+import '../../master_management/screens/instruments_tab.dart';
 import '../../master_management/screens/master_management_screen.dart';
 import '../../respondents/screens/add_respondent_screen.dart';
 
@@ -22,6 +24,33 @@ final dashboardSummariesProvider =
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
+  Future<void> _refreshAll(BuildContext context, WidgetRef ref) async {
+    ref.invalidate(currentProfileProvider);
+    ref.invalidate(dashboardSummariesProvider);
+    ref.invalidate(allStudyProgramsProvider);
+    ref.invalidate(activeStudyProgramsProvider);
+    ref.invalidate(allConcentrationsProvider);
+    ref.invalidate(coursesByFilterProvider);
+    ref.invalidate(allInstrumentsProvider);
+    try {
+      await ref.read(dashboardSummariesProvider.future);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Data dashboard diperbarui.'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memuat ulang: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(currentProfileProvider);
@@ -33,7 +62,7 @@ class DashboardScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            onPressed: () => ref.invalidate(dashboardSummariesProvider),
+            onPressed: () => _refreshAll(context, ref),
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
@@ -44,10 +73,7 @@ class DashboardScreen extends ConsumerWidget {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(dashboardSummariesProvider);
-          await ref.read(dashboardSummariesProvider.future);
-        },
+        onRefresh: () => _refreshAll(context, ref),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -102,6 +128,7 @@ class DashboardScreen extends ConsumerWidget {
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
               child: summariesAsync.when(
+                skipLoadingOnRefresh: false,
                 data: (items) => _StatsGrid(
                   key: ValueKey(items.length),
                   items: items,
