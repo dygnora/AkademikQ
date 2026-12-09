@@ -221,7 +221,8 @@ class _SelfAssessmentScreenState extends ConsumerState<SelfAssessmentScreen> {
                                       ? Theme.of(context)
                                           .colorScheme
                                           .primaryContainer
-                                      : Colors.white,
+                                      : Theme.of(context).cardTheme.color ??
+                                          Theme.of(context).colorScheme.surface,
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
                                     color: isSelected
@@ -427,7 +428,7 @@ class _LockedAssessmentView extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Card(
-          color: Colors.amber.shade50,
+          color: Colors.amber.withValues(alpha: 0.14),
           child: const ListTile(
             leading: Icon(Icons.lock_outline, color: Colors.amber),
             title: Text('Self Assessment & IPK Terkunci'),

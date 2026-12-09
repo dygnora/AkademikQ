@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/supabase_config.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_provider.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
 import 'services/auth_service.dart';
@@ -33,17 +34,20 @@ Future<void> main() async {
   );
 }
 
-class AkademikQApp extends StatelessWidget {
+class AkademikQApp extends ConsumerWidget {
   const AkademikQApp({super.key, this.initError});
 
   final String? initError;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       home: initError != null
           ? _ConfigurationErrorScreen(message: initError!)
           : const _AuthGate(),

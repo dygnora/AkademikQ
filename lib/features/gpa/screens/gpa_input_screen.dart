@@ -168,7 +168,7 @@ class _GpaInputScreenState extends ConsumerState<GpaInputScreen> {
             ),
             const SizedBox(height: 14),
             Card(
-              color: Colors.amber.shade50,
+              color: Colors.amber.withValues(alpha: 0.14),
               child: const Padding(
                 padding: EdgeInsets.all(14),
                 child: Row(

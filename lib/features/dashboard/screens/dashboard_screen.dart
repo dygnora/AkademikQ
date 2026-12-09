@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../../models/respondent_research_summary.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/supabase_service.dart';
@@ -112,6 +113,17 @@ class DashboardScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: ref.watch(themeModeProvider) == ThemeMode.dark
+                ? 'Mode Terang (Day)'
+                : 'Mode Gelap (Night)',
+            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+            icon: Icon(
+              ref.watch(themeModeProvider) == ThemeMode.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
+          ),
           IconButton(
             tooltip: 'Muat ulang',
             onPressed: () => _refreshAll(context, ref),

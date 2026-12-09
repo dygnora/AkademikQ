@@ -119,7 +119,9 @@ class _AttendanceSummaryBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      color: isFinal ? Colors.green.shade50 : Colors.amber.shade50,
+      color: isFinal
+          ? Colors.green.withValues(alpha: 0.14)
+          : Colors.amber.withValues(alpha: 0.14),
       child: Row(
         children: [
           Icon(
@@ -222,13 +224,12 @@ class _SemesterAttendanceTab extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Card(
-                    color: Colors.orange.shade50,
+                    color: Colors.orange.withValues(alpha: 0.14),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Text(
                         'Terisi $filledCount dari ${courses.length} mata kuliah. '
                         'Simpan skor seluruh mata kuliah sebelum menandai Semester $semester lengkap.',
-                        style: TextStyle(color: Colors.orange.shade900),
                       ),
                     ),
                   ),
