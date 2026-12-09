@@ -220,6 +220,22 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         onSelected: (val) =>
                             setState(() => _cohortFilter = val),
                       ),
+                      if (_programFilter != null ||
+                          _concentrationFilter != null ||
+                          _attendanceFilter != null ||
+                          _cohortFilter != null) ...[
+                        const SizedBox(width: 8),
+                        ActionChip(
+                          avatar: const Icon(Icons.clear, size: 16),
+                          label: const Text('Reset'),
+                          onPressed: () => setState(() {
+                            _programFilter = null;
+                            _concentrationFilter = null;
+                            _attendanceFilter = null;
+                            _cohortFilter = null;
+                          }),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -323,6 +339,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 }
 
+class _MenuSelection<T> {
+  const _MenuSelection(this.value);
+  final T? value;
+}
+
 class _FilterChipDropdown<T> extends StatelessWidget {
   const _FilterChipDropdown({
     required this.label,
@@ -336,12 +357,12 @@ class _FilterChipDropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<T?>(
-      onSelected: onSelected,
+    return PopupMenuButton<_MenuSelection<T>>(
+      onSelected: (selection) => onSelected(selection.value),
       itemBuilder: (_) => items.entries
           .map(
-            (e) => PopupMenuItem<T?>(
-              value: e.key,
+            (e) => PopupMenuItem<_MenuSelection<T>>(
+              value: _MenuSelection<T>(e.key),
               child: Text(e.value),
             ),
           )
