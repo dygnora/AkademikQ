@@ -1,30 +1,44 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:akademikq/core/utils/formatters.dart';
+import 'package:akademikq/core/validators/app_validators.dart';
+import 'package:akademikq/main.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:akademikq/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Shows configuration message when Supabase env is missing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: AkademikQApp(initError: 'Test config error'),
+      ),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Konfigurasi Supabase Diperlukan'), findsOneWidget);
+    expect(find.text('Test config error'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  group('AppValidators', () {
+    test('validates GPA range 0.00 - 4.00', () {
+      expect(AppValidators.gpa(''), isNotNull);
+      expect(AppValidators.gpa('-0.1'), isNotNull);
+      expect(AppValidators.gpa('4.01'), isNotNull);
+      expect(AppValidators.gpa('3.75'), isNull);
+      expect(AppValidators.gpa('3,50'), isNull);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('validates attendance score range 0 - 100', () {
+      expect(AppValidators.attendanceScore(''), isNotNull);
+      expect(AppValidators.attendanceScore('-1'), isNotNull);
+      expect(AppValidators.attendanceScore('100.5'), isNotNull);
+      expect(AppValidators.attendanceScore('92.5'), isNull);
+    });
+  });
+
+  test('AppFormatters.normalizeCourseName collapses spaces and lowercases', () {
+    expect(
+      AppFormatters.normalizeCourseName('  Bahasa   Inggris 1  '),
+      'bahasa inggris 1',
+    );
   });
 }
