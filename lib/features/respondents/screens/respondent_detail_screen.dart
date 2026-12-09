@@ -6,11 +6,12 @@ import '../../../models/respondent.dart';
 import '../../../repositories/assessment_repository.dart';
 import '../../../repositories/master_repository.dart';
 import '../../../repositories/respondent_repository.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../../attendance/controllers/attendance_providers.dart';
 import '../../attendance/screens/attendance_screen.dart';
 import '../../self_assessment/screens/self_assessment_screen.dart';
 
-class RespondentDetailScreen extends ConsumerWidget {
+class RespondentDetailScreen extends ConsumerStatefulWidget {
   const RespondentDetailScreen({
     super.key,
     required this.respondentId,
@@ -19,14 +20,38 @@ class RespondentDetailScreen extends ConsumerWidget {
   final String respondentId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RespondentDetailScreen> createState() =>
+      _RespondentDetailScreenState();
+}
+
+class _RespondentDetailScreenState
+    extends ConsumerState<RespondentDetailScreen> {
+  int _reloadTick = 0;
+
+  void _refreshAll() {
+    ref.invalidate(respondentAttendanceOverviewProvider(widget.respondentId));
+    setState(() => _reloadTick++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Detail Responden')),
+      appBar: AppBar(
+        title: const Text('Detail Responden'),
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang',
+            onPressed: _refreshAll,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: FutureBuilder(
+        key: ValueKey(_reloadTick),
         future: Future.wait([
-          ref.read(respondentRepositoryProvider).fetchById(respondentId),
+          ref.read(respondentRepositoryProvider).fetchById(widget.respondentId),
           ref.read(assessmentRepositoryProvider).fetchSubmissionByRespondent(
-                respondentId,
+                widget.respondentId,
               ),
           ref.read(masterRepositoryProvider).fetchStudyPrograms(),
           ref.read(masterRepositoryProvider).fetchConcentrations(),
@@ -79,7 +104,7 @@ class RespondentDetailScreen extends ConsumerWidget {
                               fontWeight: FontWeight.bold,
                             ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Text('Kode: ${respondent.respondentCode}'),
                       Text('NIM: ${respondent.nim}'),
                       Text('Kelas: ${respondent.classType.dbValue}'),
@@ -104,31 +129,39 @@ class RespondentDetailScreen extends ConsumerWidget {
                             'Self Assessment & IPK',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          Chip(
-                            label: Text(
-                              isLocked
-                                  ? 'TERKUNCI'
-                                  : submission != null
-                                      ? 'DRAFT'
-                                      : 'BELUM DIISI',
-                            ),
+                          StatusBadge(
+                            label: isLocked
+                                ? 'TERKUNCI'
+                                : submission != null
+                                    ? 'DRAFT'
+                                    : 'BELUM DIISI',
+                            icon: isLocked
+                                ? Icons.lock_outline
+                                : Icons.edit_note_outlined,
+                            color: isLocked
+                                ? Colors.teal
+                                : submission != null
+                                    ? Colors.orange
+                                    : Colors.grey,
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'IPK: ${submission?.gpa != null ? (submission.gpa as double).toStringAsFixed(2) : '-'}',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       const SizedBox(height: 12),
                       if (!isLocked)
                         FilledButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
+                          onPressed: () async {
+                            await Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
                                     SelfAssessmentScreen(respondent: respondent),
                               ),
                             );
+                            if (mounted) _refreshAll();
                           },
                           icon: const Icon(Icons.assignment_outlined),
                           label: Text(
@@ -169,22 +202,25 @@ class RespondentDetailScreen extends ConsumerWidget {
                             'Absensi Semester 1–4',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           ...AppConstants.attendanceSemesters.map((sem) {
                             final st = overview.statusBySemester[sem] ??
                                 AttendanceStatus.notStarted;
+                            final color = switch (st) {
+                              AttendanceStatus.complete => Colors.green,
+                              AttendanceStatus.inProgress => Colors.orange,
+                              AttendanceStatus.notStarted => Colors.grey,
+                            };
                             return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              padding: const EdgeInsets.symmetric(vertical: 4),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text('Semester $sem'),
-                                  Text(
-                                    st.label,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  StatusBadge(
+                                    label: st.label,
+                                    color: color,
                                   ),
                                 ],
                               ),
@@ -201,13 +237,14 @@ class RespondentDetailScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 12),
                           FilledButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
+                            onPressed: () async {
+                              await Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) =>
                                       AttendanceScreen(respondent: respondent),
                                 ),
                               );
+                              if (mounted) _refreshAll();
                             },
                             icon: const Icon(Icons.fact_check_outlined),
                             label: const Text('Isi / Lengkapi Absensi'),

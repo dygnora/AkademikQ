@@ -147,6 +147,12 @@ class _SemesterAttendanceTab extends ConsumerWidget {
 
     return coursesAsync.when(
       data: (courses) {
+        final filledCount = courses
+            .where((c) => recordsByCourseId.containsKey(c.id))
+            .length;
+        final missingCount = courses.length - filledCount;
+        final canMarkComplete = courses.isNotEmpty && missingCount == 0;
+
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -180,7 +186,22 @@ class _SemesterAttendanceTab extends ConsumerWidget {
                   ),
                 ),
               )
-            else
+            else ...[
+              if (missingCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                    color: Colors.orange.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'Terisi $filledCount dari ${courses.length} mata kuliah. '
+                        'Simpan skor seluruh mata kuliah sebelum menandai Semester $semester lengkap.',
+                        style: TextStyle(color: Colors.orange.shade900),
+                      ),
+                    ),
+                  ),
+                ),
               ...courses.map(
                 (course) => _CourseScoreCard(
                   respondent: respondent,
@@ -188,18 +209,23 @@ class _SemesterAttendanceTab extends ConsumerWidget {
                   existingRecord: recordsByCourseId[course.id],
                 ),
               ),
+            ],
             const SizedBox(height: 16),
             if (semesterStatus != AttendanceStatus.complete)
               FilledButton.icon(
-                onPressed: courses.isEmpty
-                    ? null
-                    : () => _setSemesterStatus(
+                onPressed: canMarkComplete
+                    ? () => _setSemesterStatus(
                           context,
                           ref,
                           AttendanceStatus.complete,
-                        ),
+                        )
+                    : null,
                 icon: const Icon(Icons.check_circle_outline),
-                label: Text('Tandai Semester $semester Lengkap'),
+                label: Text(
+                  canMarkComplete
+                      ? 'Tandai Semester $semester Lengkap'
+                      : 'Lengkapi Semua MK ($filledCount/${courses.length})',
+                ),
               )
             else
               OutlinedButton.icon(
@@ -290,7 +316,18 @@ class _SemesterAttendanceTab extends ConsumerWidget {
               semester: semester,
               courseName: nameCtrl.text,
             );
-        ref.invalidate(coursesByFilterProvider(filter));
+        // If this semester was already marked COMPLETE, revert to IN_PROGRESS
+        // because a new unscored course was just added.
+        if (semesterStatus == AttendanceStatus.complete) {
+          await ref.read(attendanceRepositoryProvider).upsertSemesterStatus(
+                respondentId: respondent.id,
+                semester: semester,
+                status: AttendanceStatus.inProgress,
+              );
+          ref.invalidate(respondentAttendanceOverviewProvider(respondent.id));
+          ref.invalidate(dashboardSummariesProvider);
+        }
+        ref.invalidate(coursesByFilterProvider);
       } on PostgrestException catch (e) {
         if (context.mounted) {
           final msg = e.code == '23505'

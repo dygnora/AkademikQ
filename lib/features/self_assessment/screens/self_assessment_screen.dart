@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/respondent.dart';
 import '../../../repositories/assessment_repository.dart';
+import '../../../shared/widgets/empty_state_view.dart';
 import '../../gpa/screens/gpa_input_screen.dart';
 import '../controllers/self_assessment_controller.dart';
 
@@ -120,102 +121,121 @@ class _SelfAssessmentScreenState extends ConsumerState<SelfAssessmentScreen> {
                 value: (_currentIndex + 1) / total,
               ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Pertanyaan ${_currentIndex + 1} dari $total',
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(color: Theme.of(context).colorScheme.primary),
-                        ),
-                        if (question.dimension != null)
-                          Chip(
-                            label: Text(question.dimension!),
-                            visualDensity: VisualDensity.compact,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: ListView(
+                    key: ValueKey(question.id),
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Pertanyaan ${_currentIndex + 1} dari $total',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Text(
-                          question.questionText,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                height: 1.4,
+                          if (question.dimension != null)
+                            Flexible(
+                              child: Chip(
+                                label: Text(
+                                  question.dimension!,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                visualDensity: VisualDensity.compact,
                               ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Text(
+                            question.questionText,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(height: 1.45),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    ...session.answerOptions.map((option) {
-                      final isSelected = selectedOptionId == option.id;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => _selectAnswer(
-                            session: session,
-                            questionId: question.id,
-                            optionId: option.id,
-                          ),
-                          child: Card(
-                            color: isSelected
-                                ? Theme.of(context)
-                                    .colorScheme
-                                    .primaryContainer
-                                : null,
-                            shape: RoundedRectangleBorder(
+                      const SizedBox(height: 18),
+                      ...session.answerOptions.map((option) {
+                        final isSelected = selectedOptionId == option.id;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Semantics(
+                            button: true,
+                            selected: isSelected,
+                            label: option.optionLabel,
+                            child: InkWell(
                               borderRadius: BorderRadius.circular(14),
-                              side: BorderSide(
-                                color: isSelected
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Colors.grey.shade300,
-                                width: isSelected ? 1.8 : 1,
+                              onTap: () => _selectAnswer(
+                                session: session,
+                                questionId: question.id,
+                                optionId: option.id,
                               ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    isSelected
-                                        ? Icons.radio_button_checked
-                                        : Icons.radio_button_unchecked,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .primaryContainer
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
                                     color: isSelected
                                         ? Theme.of(context).colorScheme.primary
-                                        : Colors.grey,
+                                        : Colors.grey.shade300,
+                                    width: isSelected ? 1.8 : 1,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      option.optionLabel,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyLarge
-                                          ?.copyWith(
-                                            fontWeight: isSelected
-                                                ? FontWeight.w600
-                                                : FontWeight.normal,
-                                          ),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      isSelected
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_unchecked,
+                                      color: isSelected
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                          : Colors.grey,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        option.optionLabel,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyLarge
+                                            ?.copyWith(
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.normal,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    }),
-                  ],
+                        );
+                      }),
+                    ],
+                  ),
                 ),
               ),
               Padding(
@@ -384,33 +404,12 @@ class _NoActiveInstrumentView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Card(
-          child: Padding(
-            padding: EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.quiz_outlined, size: 48),
-                SizedBox(height: 12),
-                Text(
-                  'Instrumen Self Assessment Belum Siap',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Belum ada instrumen aktif yang memiliki pertanyaan dan 4 pilihan jawaban Likert. '
-                  'Admin dapat menambah dan mengaktifkan instrumen melalui menu Pengelolaan Master Data.',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return const EmptyStateView(
+      icon: Icons.quiz_outlined,
+      title: 'Instrumen Self Assessment Belum Siap',
+      subtitle:
+          'Belum ada instrumen aktif yang memiliki pertanyaan dan 4 pilihan jawaban Likert. '
+          'Admin dapat menambah dan mengaktifkan instrumen melalui menu Pengelolaan Master Data.',
     );
   }
 }

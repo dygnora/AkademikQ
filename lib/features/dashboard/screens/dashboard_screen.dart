@@ -5,6 +5,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../models/respondent_research_summary.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/supabase_service.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../../history/screens/history_screen.dart';
 import '../../master_management/screens/master_management_screen.dart';
 import '../../respondents/screens/add_respondent_screen.dart';
@@ -52,13 +53,45 @@ class DashboardScreen extends ConsumerWidget {
           children: [
             profileAsync.when(
               data: (profile) => Card(
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    child: Icon(Icons.person_outline),
-                  ),
-                  title: Text(profile?.fullName ?? 'Pengguna'),
-                  subtitle: Text(
-                    'Peran: ${profile?.role.dbValue.toUpperCase() ?? '-'}',
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .primaryContainer,
+                        child: Icon(
+                          Icons.person_outline,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              profile?.fullName ?? 'Pengguna',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 4),
+                            StatusBadge(
+                              label:
+                                  profile?.role.dbValue.toUpperCase() ?? 'STAFF',
+                              icon: profile?.isAdmin == true
+                                  ? Icons.verified_user_outlined
+                                  : Icons.assignment_ind_outlined,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -66,18 +99,24 @@ class DashboardScreen extends ConsumerWidget {
               error: (_, _) => const SizedBox.shrink(),
             ),
             const SizedBox(height: 16),
-            summariesAsync.when(
-              data: (items) => _StatsGrid(items: items),
-              loading: () => const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: CircularProgressIndicator(),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: summariesAsync.when(
+                data: (items) => _StatsGrid(
+                  key: ValueKey(items.length),
+                  items: items,
                 ),
-              ),
-              error: (err, _) => Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text('Gagal memuat ringkasan data: $err'),
+                loading: () => const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(32),
+                    child: CircularProgressIndicator(),
+                  ),
+                ),
+                error: (err, _) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text('Gagal memuat ringkasan data: $err'),
+                  ),
                 ),
               ),
             ),
@@ -127,7 +166,7 @@ class DashboardScreen extends ConsumerWidget {
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.items});
+  const _StatsGrid({super.key, required this.items});
 
   final List<RespondentResearchSummary> items;
 
@@ -190,17 +229,22 @@ class _StatsGrid extends StatelessWidget {
       ),
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: cards.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.55,
-      ),
-      itemBuilder: (context, index) => cards[index],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth > 600 ? 3 : 2;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: cards.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: crossAxisCount == 3 ? 1.65 : 1.5,
+          ),
+          itemBuilder: (context, index) => cards[index],
+        );
+      },
     );
   }
 }
