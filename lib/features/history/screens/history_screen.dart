@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../models/concentration.dart';
+import '../../../models/respondent_research_summary.dart';
 import '../../../models/study_program.dart';
 import '../../../repositories/master_repository.dart';
+import '../../../services/export_service.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 import '../../master_management/controllers/master_providers.dart';
 import '../../respondents/screens/respondent_detail_screen.dart';
@@ -27,6 +29,56 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   String? _concentrationFilter;
   int? _cohortFilter;
   AttendanceStatus? _attendanceFilter;
+  bool _isExporting = false;
+
+  List<RespondentResearchSummary> _applyFilters(
+    List<RespondentResearchSummary> items,
+  ) {
+    return items.where((r) {
+      if (_searchQuery.isNotEmpty) {
+        final matchesName = r.fullName.toLowerCase().contains(_searchQuery);
+        final matchesNim = r.nim.toLowerCase().contains(_searchQuery);
+        if (!matchesName && !matchesNim) return false;
+      }
+      if (_programFilter != null && r.studyProgramId != _programFilter) {
+        return false;
+      }
+      if (_concentrationFilter != null &&
+          r.concentrationId != _concentrationFilter) {
+        return false;
+      }
+      if (_cohortFilter != null && r.cohortYear != _cohortFilter) {
+        return false;
+      }
+      if (_attendanceFilter != null &&
+          r.attendanceCompletionStatus != _attendanceFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Future<void> _exportCsv(List<RespondentResearchSummary> items) async {
+    if (_isExporting) return;
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tidak ada data responden untuk diexport.')),
+      );
+      return;
+    }
+    setState(() => _isExporting = true);
+    try {
+      await ref.read(exportServiceProvider).exportAllRespondentsCsv(items);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal export CSV: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
 
   Future<void> _refreshHistory() async {
     ref.invalidate(dashboardSummariesProvider);
@@ -62,10 +114,29 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final programMap = {for (final p in programs) p.id: p.name};
     final concMap = {for (final c in concentrations) c.id: c.name};
 
+    final currentFiltered = summariesAsync.value != null
+        ? _applyFilters(summariesAsync.value!)
+        : <RespondentResearchSummary>[];
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Responden'),
         actions: [
+          IconButton(
+            tooltip: 'Export Rekap CSV',
+            onPressed:
+                _isExporting ? null : () => _exportCsv(currentFiltered),
+            icon: _isExporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.download_outlined),
+          ),
           IconButton(
             tooltip: 'Muat ulang',
             onPressed: _refreshHistory,
@@ -159,30 +230,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             child: summariesAsync.when(
               skipLoadingOnRefresh: false,
               data: (items) {
-                final filtered = items.where((r) {
-                  if (_searchQuery.isNotEmpty) {
-                    final matchesName =
-                        r.fullName.toLowerCase().contains(_searchQuery);
-                    final matchesNim = r.nim.toLowerCase().contains(_searchQuery);
-                    if (!matchesName && !matchesNim) return false;
-                  }
-                  if (_programFilter != null &&
-                      r.studyProgramId != _programFilter) {
-                    return false;
-                  }
-                  if (_concentrationFilter != null &&
-                      r.concentrationId != _concentrationFilter) {
-                    return false;
-                  }
-                  if (_cohortFilter != null && r.cohortYear != _cohortFilter) {
-                    return false;
-                  }
-                  if (_attendanceFilter != null &&
-                      r.attendanceCompletionStatus != _attendanceFilter) {
-                    return false;
-                  }
-                  return true;
-                }).toList();
+                final filtered = _applyFilters(items);
 
                 if (filtered.isEmpty) {
                   return const Center(

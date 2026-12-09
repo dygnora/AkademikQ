@@ -6,6 +6,7 @@ import '../../../models/respondent.dart';
 import '../../../repositories/assessment_repository.dart';
 import '../../../repositories/master_repository.dart';
 import '../../../repositories/respondent_repository.dart';
+import '../../../services/export_service.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../attendance/controllers/attendance_providers.dart';
 import '../../attendance/screens/attendance_screen.dart';
@@ -27,10 +28,29 @@ class RespondentDetailScreen extends ConsumerStatefulWidget {
 class _RespondentDetailScreenState
     extends ConsumerState<RespondentDetailScreen> {
   int _reloadTick = 0;
+  bool _isExporting = false;
 
   void _refreshAll() {
     ref.invalidate(respondentAttendanceOverviewProvider(widget.respondentId));
     setState(() => _reloadTick++);
+  }
+
+  Future<void> _exportPdf() async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+    try {
+      await ref
+          .read(exportServiceProvider)
+          .exportRespondentDetailPdf(widget.respondentId);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal export PDF: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
   }
 
   @override
@@ -39,6 +59,20 @@ class _RespondentDetailScreenState
       appBar: AppBar(
         title: const Text('Detail Responden'),
         actions: [
+          IconButton(
+            tooltip: 'Export PDF Detail',
+            onPressed: _isExporting ? null : _exportPdf,
+            icon: _isExporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.picture_as_pdf_outlined),
+          ),
           IconButton(
             tooltip: 'Muat ulang',
             onPressed: _refreshAll,
