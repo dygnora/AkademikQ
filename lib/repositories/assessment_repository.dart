@@ -77,6 +77,30 @@ class AssessmentRepository {
         .eq('id', instrumentId);
   }
 
+  Future<void> updateInstrument({
+    required String id,
+    required String name,
+    required String version,
+    String? referenceTitle,
+    String? referenceDoi,
+  }) async {
+    await _client.from('instruments').update({
+      'name': name.trim(),
+      'version': version.trim(),
+      'reference_title':
+          referenceTitle != null && referenceTitle.trim().isNotEmpty
+              ? referenceTitle.trim()
+              : null,
+      'reference_doi': referenceDoi != null && referenceDoi.trim().isNotEmpty
+          ? referenceDoi.trim()
+          : null,
+    }).eq('id', id);
+  }
+
+  Future<void> deleteInstrument(String id) async {
+    await _client.from('instruments').delete().eq('id', id);
+  }
+
   Future<List<Question>> fetchQuestions(
     String instrumentId, {
     bool activeOnly = true,
@@ -117,6 +141,32 @@ class AssessmentRepository {
     return Question.fromJson(inserted);
   }
 
+  Future<void> updateQuestion({
+    required String id,
+    required String questionCode,
+    required String questionText,
+    String? dimension,
+    required int questionOrder,
+    required bool isReverseScored,
+    required bool isActive,
+  }) async {
+    await _client.from('questions').update({
+      'question_code': questionCode.trim(),
+      'question_text': questionText.trim(),
+      'dimension':
+          dimension != null && dimension.trim().isNotEmpty
+              ? dimension.trim()
+              : null,
+      'question_order': questionOrder,
+      'is_reverse_scored': isReverseScored,
+      'is_active': isActive,
+    }).eq('id', id);
+  }
+
+  Future<void> deleteQuestion(String id) async {
+    await _client.from('questions').delete().eq('id', id);
+  }
+
   Future<List<AnswerOption>> fetchAnswerOptions(String instrumentId) async {
     final rows = await _client
         .from('answer_options')
@@ -143,6 +193,23 @@ class AssessmentRepository {
         .select()
         .single();
     return AnswerOption.fromJson(inserted);
+  }
+
+  Future<void> updateAnswerOption({
+    required String id,
+    required String optionLabel,
+    required double scoreValue,
+    required int optionOrder,
+  }) async {
+    await _client.from('answer_options').update({
+      'option_label': optionLabel.trim(),
+      'score_value': scoreValue,
+      'option_order': optionOrder,
+    }).eq('id', id);
+  }
+
+  Future<void> deleteAnswerOption(String id) async {
+    await _client.from('answer_options').delete().eq('id', id);
   }
 
   // ---------------------------------------------------------------------------
