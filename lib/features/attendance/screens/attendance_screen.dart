@@ -434,15 +434,6 @@ class _CourseScoreCardState extends ConsumerState<_CourseScoreCard> {
         respondentAttendanceOverviewProvider(widget.respondent.id),
       );
       ref.invalidate(dashboardSummariesProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Skor ${widget.course.courseName} tersimpan (${score.toStringAsFixed(2)}).',
-            ),
-          ),
-        );
-      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -465,9 +456,32 @@ class _CourseScoreCardState extends ConsumerState<_CourseScoreCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                widget.course.courseName,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.course.courseName,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (widget.existingRecord != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.check_circle,
+                      size: 16,
+                      color: Colors.green.shade600,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Tersimpan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.green.shade600,
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 8),
               Row(
@@ -486,21 +500,26 @@ class _CourseScoreCardState extends ConsumerState<_CourseScoreCard> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SizedBox(
-                    width: 96,
-                    child: FilledButton(
-                      onPressed: _isSaving ? null : _saveScore,
-                      child: _isSaving
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Simpan'),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(88, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                     ),
+                    onPressed: _isSaving ? null : _saveScore,
+                    child: _isSaving
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Simpan',
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
                   ),
                 ],
               ),

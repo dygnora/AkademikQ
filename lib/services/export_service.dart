@@ -1,11 +1,8 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -22,7 +19,11 @@ import '../models/question.dart';
 import '../models/respondent.dart';
 import '../models/respondent_research_summary.dart';
 import '../models/study_program.dart';
+import 'csv_export_builder.dart';
+import 'research_export_preparer.dart';
+import 'respondent_pdf_builder.dart';
 import 'supabase_service.dart';
+import 'xlsx_export_builder.dart';
 
 /// Generates PDF (per respondent) and CSV (all respondents) exports.
 class ExportService {
@@ -100,45 +101,6 @@ class ExportService {
       answers = aRows.map(AssessmentAnswer.fromJson).toList();
     }
 
-    final optionById = {for (final o in options) o.id: o};
-    final answerByQuestionId = {for (final a in answers) a.questionId: a};
-
-    double? minOptionScore;
-    double? maxOptionScore;
-    if (options.isNotEmpty) {
-      minOptionScore =
-          options.map((o) => o.scoreValue).reduce((a, b) => a < b ? a : b);
-      maxOptionScore =
-          options.map((o) => o.scoreValue).reduce((a, b) => a > b ? a : b);
-    }
-
-    double totalRawScore = 0;
-    int answeredCount = 0;
-    for (final q in questions) {
-      final ans = answerByQuestionId[q.id];
-      final opt = ans != null ? optionById[ans.answerOptionId] : null;
-      if (opt != null && minOptionScore != null && maxOptionScore != null) {
-        final effective = q.isReverseScored
-            ? (maxOptionScore + minOptionScore) - opt.scoreValue
-            : opt.scoreValue;
-        totalRawScore += effective;
-        answeredCount++;
-      }
-    }
-
-    double? normalizedIndex;
-    if (answeredCount > 0 &&
-        minOptionScore != null &&
-        maxOptionScore != null &&
-        questions.length == answeredCount) {
-      final minTotal = minOptionScore * questions.length;
-      final maxTotal = maxOptionScore * questions.length;
-      if (maxTotal > minTotal) {
-        normalizedIndex =
-            ((totalRawScore - minTotal) / (maxTotal - minTotal)) * 100;
-      }
-    }
-
     // Attendance details
     final semRows = await _client
         .from('attendance_semester_status')
@@ -167,193 +129,27 @@ class ExportService {
       for (final c in courseRows.map(Course.fromJson)) c.id: c,
     };
 
-    final allSemComplete = AppConstants.attendanceSemesters.every(
-      (s) => semStatuses[s] == AttendanceStatus.complete,
-    );
-    final attendanceAvg = records.isEmpty
-        ? null
-        : records.fold<double>(0, (sum, r) => sum + r.attendanceScore) /
-            records.length;
-
-    // Build PDF
-    final doc = pw.Document();
-    final timestamp = DateFormat('dd MMM yyyy HH:mm').format(DateTime.now());
-
-    doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
-        build: (context) => [
-          pw.Header(
-            level: 0,
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  'AkademikQ — Laporan Detail Responden',
-                  style: pw.TextStyle(
-                    fontSize: 16,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.Text(
-                  'Dicetak: $timestamp',
-                  style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
-                ),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 8),
-          _pdfSectionTitle('1. Identitas Responden'),
-          _pdfKeyValueTable([
-            ['Kode Responden', respondent.respondentCode],
-            ['Nama Lengkap', respondent.fullName],
-            ['NIM', respondent.nim],
-            ['Kelas', respondent.classType.dbValue],
-            ['Program Studi', prodiName],
-            ['Konsentrasi', concName],
-            ['Angkatan', '${respondent.cohortYear}'],
-          ]),
-          pw.SizedBox(height: 14),
-          _pdfSectionTitle('2. Ringkasan Akademik & Self Assessment'),
-          _pdfKeyValueTable([
-            [
-              'Instrumen',
-              instrument != null
-                  ? '${instrument.name} (v${instrument.version})'
-                  : '-',
-            ],
-            [
-              'Status Assessment',
-              submission?.status.dbValue ?? 'BELUM DIISI',
-            ],
-            [
-              'IPK',
-              submission?.gpa != null
-                  ? submission!.gpa!.toStringAsFixed(2)
-                  : '-',
-            ],
-            [
-              'Total Skor Self Assessment',
-              answeredCount > 0 ? totalRawScore.toStringAsFixed(0) : '-',
-            ],
-            [
-              'Indeks Self Assessment (0-100)',
-              normalizedIndex != null
-                  ? normalizedIndex.toStringAsFixed(2)
-                  : '-',
-            ],
-            [
-              'Status Absensi (Sem 1-4)',
-              allSemComplete
-                  ? 'LENGKAP (4/4 Semester)'
-                  : records.isEmpty
-                      ? 'BELUM DIISI'
-                      : 'SEBAGIAN',
-            ],
-            [
-              allSemComplete
-                  ? 'Rata-rata Absensi Final'
-                  : 'Rata-rata Absensi Sementara',
-              attendanceAvg != null ? attendanceAvg.toStringAsFixed(2) : '-',
-            ],
-          ]),
-          pw.SizedBox(height: 16),
-          _pdfSectionTitle('3. Rincian Pertanyaan & Jawaban Self Assessment'),
-          if (questions.isEmpty)
-            pw.Text('Belum ada data Self Assessment.', style: const pw.TextStyle(fontSize: 10))
-          else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-              ),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-              columnWidths: {
-                0: const pw.FixedColumnWidth(24),
-                1: const pw.FixedColumnWidth(42),
-                2: const pw.FlexColumnWidth(2.4),
-                3: const pw.FlexColumnWidth(1.3),
-                4: const pw.FixedColumnWidth(32),
-              },
-              headers: ['No', 'Kode', 'Pertanyaan & Dimensi', 'Jawaban', 'Skor'],
-              data: questions.asMap().entries.map((entry) {
-                final q = entry.value;
-                final ans = answerByQuestionId[q.id];
-                final opt =
-                    ans != null ? optionById[ans.answerOptionId] : null;
-                final score = (opt != null &&
-                        minOptionScore != null &&
-                        maxOptionScore != null)
-                    ? (q.isReverseScored
-                        ? (maxOptionScore + minOptionScore) - opt.scoreValue
-                        : opt.scoreValue)
-                    : null;
-                final qText = q.dimension != null
-                    ? '${q.questionText}\n[Dimensi: ${q.dimension}]'
-                    : q.questionText;
-                return [
-                  '${entry.key + 1}',
-                  q.questionCode,
-                  qText,
-                  opt?.optionLabel ?? '-',
-                  score != null ? score.toStringAsFixed(0) : '-',
-                ];
-              }).toList(),
-            ),
-          pw.SizedBox(height: 16),
-          _pdfSectionTitle('4. Rincian Absensi Mahasiswa (Semester 1-4)'),
-          pw.TableHelper.fromTextArray(
-            headerStyle: pw.TextStyle(
-              fontSize: 9,
-              fontWeight: pw.FontWeight.bold,
-            ),
-            cellStyle: const pw.TextStyle(fontSize: 9),
-            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-            headers: ['Semester', 'Status Kelengkapan'],
-            data: AppConstants.attendanceSemesters.map((sem) {
-              final st = semStatuses[sem] ?? AttendanceStatus.notStarted;
-              return ['Semester $sem', st.label];
-            }).toList(),
-          ),
-          pw.SizedBox(height: 10),
-          if (records.isEmpty)
-            pw.Text(
-              'Belum ada skor mata kuliah tercatat.',
-              style: const pw.TextStyle(fontSize: 10),
-            )
-          else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-              ),
-              cellStyle: const pw.TextStyle(fontSize: 9),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-              columnWidths: {
-                0: const pw.FixedColumnWidth(40),
-                1: const pw.FlexColumnWidth(3),
-                2: const pw.FixedColumnWidth(64),
-              },
-              headers: ['Sem', 'Mata Kuliah', 'Skor Absensi'],
-              data: records.map((r) {
-                final courseName = courseById[r.courseId]?.courseName ?? '-';
-                return [
-                  '${r.semester}',
-                  courseName,
-                  r.attendanceScore.toStringAsFixed(2),
-                ];
-              }).toList(),
-            ),
-        ],
+    final pdfBytes = await RespondentPdfBuilder.buildPdfBytes(
+      RespondentPdfData(
+        respondent: respondent,
+        studyProgramName: prodiName,
+        concentrationName: concName,
+        submission: submission,
+        instrument: instrument,
+        questions: questions,
+        answerOptions: options,
+        answers: answers,
+        semesterStatuses: semStatuses,
+        attendanceRecords: records,
+        coursesById: courseById,
+        generatedAt: DateTime.now(),
       ),
     );
 
     final dir = await getTemporaryDirectory();
     final safeNim = respondent.nim.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final file = File('${dir.path}/AkademikQ_${safeNim}_Detail.pdf');
-    await file.writeAsBytes(await doc.save());
+    await file.writeAsBytes(pdfBytes);
 
     await SharePlus.instance.share(
       ShareParams(
@@ -364,195 +160,198 @@ class ExportService {
   }
 
   // ===========================================================================
-  // 2. Export Semua Mahasiswa (CSV Rekap Penelitian)
+  // 2. Export Semua / Terfilter Mahasiswa (CSV & Excel XLSX)
   // ===========================================================================
   Future<void> exportAllRespondentsCsv(
-    List<RespondentResearchSummary> summaries,
-  ) async {
-    final prodiRows = await _client.from('study_programs').select();
-    final concRows = await _client.from('concentrations').select();
-    final subRows = await _client.from('assessment_submissions').select();
-    final ansRows = await _client.from('assessment_answers').select();
-    final qRows = await _client.from('questions').select();
-    final optRows = await _client.from('answer_options').select();
-    final attRows = await _client.from('attendance_records').select();
+    List<RespondentResearchSummary> summaries, {
+    String filterDescription = 'Semua responden',
+  }) {
+    return exportCsvDataset(
+      summaries,
+      dataset: CsvDatasetType.rekapResponden,
+      filterDescription: filterDescription,
+    );
+  }
 
-    final prodiMap = {
-      for (final p in prodiRows.map(StudyProgram.fromJson)) p.id: p.name,
-    };
-    final concMap = {
-      for (final c in concRows.map(Concentration.fromJson)) c.id: c.name,
-    };
-    final submissionsByResp = {
-      for (final s in subRows.map(AssessmentSubmission.fromJson))
-        s.respondentId: s,
-    };
-    final questionById = {
-      for (final q in qRows.map(Question.fromJson)) q.id: q,
-    };
-    final optionById = {
-      for (final o in optRows.map(AnswerOption.fromJson)) o.id: o,
-    };
-
-    // Instrument score bounds
-    final optionsByInst = <String, List<AnswerOption>>{};
-    for (final o in optionById.values) {
-      optionsByInst.putIfAbsent(o.instrumentId, () => []).add(o);
-    }
-    final activeQuestionsCountByInst = <String, int>{};
-    for (final q in questionById.values) {
-      if (q.isActive) {
-        activeQuestionsCountByInst[q.instrumentId] =
-            (activeQuestionsCountByInst[q.instrumentId] ?? 0) + 1;
-      }
-    }
-
-    // Group answers by submissionId
-    final answersBySub = <String, List<AssessmentAnswer>>{};
-    for (final a in ansRows.map(AssessmentAnswer.fromJson)) {
-      answersBySub.putIfAbsent(a.submissionId, () => []).add(a);
-    }
-
-    // Group attendance records by respondentId
-    final attendanceByResp = <String, List<AttendanceRecord>>{};
-    for (final r in attRows.map(AttendanceRecord.fromJson)) {
-      attendanceByResp.putIfAbsent(r.respondentId, () => []).add(r);
-    }
-
-    final buffer = StringBuffer();
-    // UTF-8 BOM for clean Microsoft Excel compatibility
-    buffer.write('\uFEFF');
-
-    final headers = [
-      'kode_responden',
-      'nama_lengkap',
-      'nim',
-      'kelas',
-      'program_studi',
-      'konsentrasi',
-      'angkatan',
-      'status_self_assessment',
-      'ipk',
-      'jumlah_soal_terjawab',
-      'total_skor_self_assessment',
-      'indeks_self_assessment_0_100',
-      'status_absensi',
-      'semester_lengkap',
-      'jumlah_mk_tercatat',
-      'rata_rata_absensi_sementara',
-      'rata_rata_absensi_final',
-    ];
-    buffer.writeln(headers.map(_csvEscape).join(','));
-
-    for (final item in summaries) {
-      final sub = submissionsByResp[item.respondentId];
-      final subAnswers = sub != null
-          ? (answersBySub[sub.id] ?? <AssessmentAnswer>[])
-          : <AssessmentAnswer>[];
-
-      double? totalScore;
-      double? normalizedIndex;
-      if (sub != null && subAnswers.isNotEmpty) {
-        final instOpts = optionsByInst[sub.instrumentId] ?? [];
-        if (instOpts.isNotEmpty) {
-          final minOpt =
-              instOpts.map((o) => o.scoreValue).reduce((a, b) => a < b ? a : b);
-          final maxOpt =
-              instOpts.map((o) => o.scoreValue).reduce((a, b) => a > b ? a : b);
-          double sum = 0;
-          for (final ans in subAnswers) {
-            final q = questionById[ans.questionId];
-            final opt = optionById[ans.answerOptionId];
-            if (q != null && opt != null) {
-              sum += q.isReverseScored
-                  ? (maxOpt + minOpt) - opt.scoreValue
-                  : opt.scoreValue;
-            }
-          }
-          totalScore = sum;
-          final expectedCount =
-              activeQuestionsCountByInst[sub.instrumentId] ?? subAnswers.length;
-          if (expectedCount > 0 && maxOpt > minOpt) {
-            final minTotal = minOpt * expectedCount;
-            final maxTotal = maxOpt * expectedCount;
-            normalizedIndex = ((sum - minTotal) / (maxTotal - minTotal)) * 100;
-          }
-        }
-      }
-
-      final respAtt = attendanceByResp[item.respondentId] ?? [];
-      final provisionalAvg = respAtt.isEmpty
-          ? null
-          : respAtt.fold<double>(0, (s, r) => s + r.attendanceScore) /
-              respAtt.length;
-
-      final row = [
-        item.respondentCode,
-        item.fullName,
-        item.nim,
-        item.classType.dbValue,
-        prodiMap[item.studyProgramId] ?? '-',
-        concMap[item.concentrationId] ?? '-',
-        '${item.cohortYear}',
-        item.assessmentStatus?.dbValue ?? 'BELUM_DIISI',
-        item.gpa != null ? item.gpa!.toStringAsFixed(2) : '',
-        '${subAnswers.length}',
-        totalScore != null ? totalScore.toStringAsFixed(0) : '',
-        normalizedIndex != null ? normalizedIndex.toStringAsFixed(2) : '',
-        item.attendanceCompletionStatus.dbValue,
-        '${item.completedSemesters}',
-        '${respAtt.length}',
-        provisionalAvg != null ? provisionalAvg.toStringAsFixed(2) : '',
-        item.attendanceAverage != null
-            ? item.attendanceAverage!.toStringAsFixed(2)
-            : '',
-      ];
-      buffer.writeln(row.map(_csvEscape).join(','));
-    }
-
+  Future<void> exportCsvDataset(
+    List<RespondentResearchSummary> summaries, {
+    required CsvDatasetType dataset,
+    required String filterDescription,
+  }) async {
+    final bundle = await _fetchAndPrepareBundle(
+      summaries,
+      filterDescription: filterDescription,
+    );
+    final bytes = CsvExportBuilder.buildBytes(bundle, dataset);
     final dir = await getTemporaryDirectory();
-    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    final file = File('${dir.path}/AkademikQ_Rekap_Responden_$stamp.csv');
-    await file.writeAsBytes(utf8.encode(buffer.toString()));
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(bundle.exportedAt);
+    final file = File('${dir.path}/${dataset.filePrefix}_$stamp.csv');
+    await file.writeAsBytes(bytes);
 
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path)],
-        text: 'Rekap Data Penelitian AkademikQ (${summaries.length} responden)',
+        text: '${dataset.title} AkademikQ (${bundle.respondentCount} responden)',
       ),
     );
   }
 
-  pw.Widget _pdfSectionTitle(String title) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Text(
-        title,
-        style: pw.TextStyle(
-          fontSize: 12,
-          fontWeight: pw.FontWeight.bold,
-          color: PdfColors.blue900,
+  Future<void> exportExcelWorkbook(
+    List<RespondentResearchSummary> summaries, {
+    required String filterDescription,
+  }) async {
+    final bundle = await _fetchAndPrepareBundle(
+      summaries,
+      filterDescription: filterDescription,
+    );
+    final bytes = XlsxExportBuilder.buildBytes(bundle);
+    final dir = await getTemporaryDirectory();
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(bundle.exportedAt);
+    final file = File('${dir.path}/AkademikQ_Dataset_Penelitian_$stamp.xlsx');
+    await file.writeAsBytes(bytes);
+
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        text:
+            'Workbook Penelitian AkademikQ (${bundle.respondentCount} responden)',
+      ),
+    );
+  }
+
+  Future<PreparedExportBundle> _fetchAndPrepareBundle(
+    List<RespondentResearchSummary> summaries, {
+    required String filterDescription,
+  }) async {
+    final respondentIds = summaries.map((s) => s.respondentId).toList();
+    if (respondentIds.isEmpty) {
+      return ResearchExportPreparer.prepare(
+        RawExportInput(
+          respondents: const [],
+          studyProgramsById: const {},
+          concentrationsById: const {},
+          instrumentsById: const {},
+          submissionsByRespondentId: const {},
+          questionsByInstrumentId: const {},
+          optionsByInstrumentId: const {},
+          answersBySubmissionId: const {},
+          semesterStatusesByRespondentId: const {},
+          attendanceRecordsByRespondentId: const {},
+          coursesById: const {},
+          filterDescription: filterDescription,
+          exportedAt: DateTime.now(),
         ),
+      );
+    }
+
+    final baseResults = await Future.wait([
+      _client
+          .from('respondents')
+          .select()
+          .inFilter('id', respondentIds),
+      _client.from('study_programs').select(),
+      _client.from('concentrations').select(),
+      _client.from('instruments').select(),
+      _client.from('questions').select(),
+      _client.from('answer_options').select(),
+      _client.from('courses').select(),
+      _client
+          .from('assessment_submissions')
+          .select()
+          .inFilter('respondent_id', respondentIds),
+      _client
+          .from('attendance_semester_status')
+          .select()
+          .inFilter('respondent_id', respondentIds),
+      _client
+          .from('attendance_records')
+          .select()
+          .inFilter('respondent_id', respondentIds),
+    ]);
+
+    final respondentById = {
+      for (final r in baseResults[0].map(Respondent.fromJson)) r.id: r,
+    };
+    // Preserve the exact ordering from HistoryScreen (newest first)
+    final orderedRespondents = <Respondent>[
+      for (final s in summaries)
+        if (respondentById.containsKey(s.respondentId))
+          respondentById[s.respondentId]!,
+    ];
+
+    final studyProgramsById = {
+      for (final p in baseResults[1].map(StudyProgram.fromJson)) p.id: p,
+    };
+    final concentrationsById = {
+      for (final c in baseResults[2].map(Concentration.fromJson)) c.id: c,
+    };
+    final instrumentsById = {
+      for (final i in baseResults[3].map(Instrument.fromJson)) i.id: i,
+    };
+
+    final questionsByInstrumentId = <String, List<Question>>{};
+    for (final q in baseResults[4].map(Question.fromJson)) {
+      questionsByInstrumentId.putIfAbsent(q.instrumentId, () => []).add(q);
+    }
+
+    final optionsByInstrumentId = <String, List<AnswerOption>>{};
+    for (final o in baseResults[5].map(AnswerOption.fromJson)) {
+      optionsByInstrumentId.putIfAbsent(o.instrumentId, () => []).add(o);
+    }
+
+    final coursesById = {
+      for (final c in baseResults[6].map(Course.fromJson)) c.id: c,
+    };
+
+    final submissionsByRespondentId = <String, AssessmentSubmission>{};
+    final submissionIds = <String>[];
+    for (final s in baseResults[7].map(AssessmentSubmission.fromJson)) {
+      submissionsByRespondentId[s.respondentId] = s;
+      submissionIds.add(s.id);
+    }
+
+    final answersBySubmissionId = <String, List<AssessmentAnswer>>{};
+    if (submissionIds.isNotEmpty) {
+      final ansRows = await _client
+          .from('assessment_answers')
+          .select()
+          .inFilter('submission_id', submissionIds);
+      for (final a in ansRows.map(AssessmentAnswer.fromJson)) {
+        answersBySubmissionId.putIfAbsent(a.submissionId, () => []).add(a);
+      }
+    }
+
+    final semesterStatusesByRespondentId =
+        <String, Map<int, AttendanceStatus>>{};
+    for (final st in baseResults[8].map(AttendanceSemesterStatus.fromJson)) {
+      semesterStatusesByRespondentId
+          .putIfAbsent(st.respondentId, () => {})[st.semester] = st.status;
+    }
+
+    final attendanceRecordsByRespondentId = <String, List<AttendanceRecord>>{};
+    for (final rec in baseResults[9].map(AttendanceRecord.fromJson)) {
+      attendanceRecordsByRespondentId
+          .putIfAbsent(rec.respondentId, () => [])
+          .add(rec);
+    }
+
+    return ResearchExportPreparer.prepare(
+      RawExportInput(
+        respondents: orderedRespondents,
+        studyProgramsById: studyProgramsById,
+        concentrationsById: concentrationsById,
+        instrumentsById: instrumentsById,
+        submissionsByRespondentId: submissionsByRespondentId,
+        questionsByInstrumentId: questionsByInstrumentId,
+        optionsByInstrumentId: optionsByInstrumentId,
+        answersBySubmissionId: answersBySubmissionId,
+        semesterStatusesByRespondentId: semesterStatusesByRespondentId,
+        attendanceRecordsByRespondentId: attendanceRecordsByRespondentId,
+        coursesById: coursesById,
+        filterDescription: filterDescription,
+        exportedAt: DateTime.now(),
       ),
     );
-  }
-
-  pw.Widget _pdfKeyValueTable(List<List<String>> rows) {
-    return pw.TableHelper.fromTextArray(
-      border: pw.TableBorder.all(color: PdfColors.grey300),
-      cellStyle: const pw.TextStyle(fontSize: 9.5),
-      columnWidths: {
-        0: const pw.FlexColumnWidth(1.4),
-        1: const pw.FlexColumnWidth(2.6),
-      },
-      headers: null,
-      data: rows,
-    );
-  }
-
-  String _csvEscape(String value) {
-    final escaped = value.replaceAll('"', '""');
-    return '"$escaped"';
   }
 }
 

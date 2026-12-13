@@ -16,10 +16,29 @@ import '../../respondents/screens/add_respondent_screen.dart';
 final dashboardSummariesProvider =
     FutureProvider<List<RespondentResearchSummary>>((ref) async {
   final client = ref.watch(supabaseClientProvider);
-  final rows = await client.from('v_respondent_research_data').select();
-  return rows
+  final results = await Future.wait([
+    client.from('v_respondent_research_data').select(),
+    client
+        .from('respondents')
+        .select('id, created_at')
+        .order('created_at', ascending: false),
+  ]);
+
+  final summaryRows = results[0];
+  final orderRows = results[1];
+  final orderIndexById = <String, int>{
+    for (int i = 0; i < orderRows.length; i++) orderRows[i]['id'] as String: i,
+  };
+
+  final summaries = summaryRows
       .map((row) => RespondentResearchSummary.fromJson(row))
       .toList();
+  summaries.sort((a, b) {
+    final idxA = orderIndexById[a.respondentId] ?? 1 << 30;
+    final idxB = orderIndexById[b.respondentId] ?? 1 << 30;
+    return idxA.compareTo(idxB);
+  });
+  return summaries;
 });
 
 class DashboardScreen extends ConsumerWidget {

@@ -6,6 +6,7 @@ import '../../../models/concentration.dart';
 import '../../../models/respondent_research_summary.dart';
 import '../../../models/study_program.dart';
 import '../../../repositories/master_repository.dart';
+import '../../../services/csv_export_builder.dart';
 import '../../../services/export_service.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 import '../../master_management/controllers/master_providers.dart';
@@ -58,21 +59,83 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }).toList();
   }
 
-  Future<void> _exportCsv(List<RespondentResearchSummary> items) async {
+  String _buildFilterDescription(
+    Map<String, String> programMap,
+    Map<String, String> concMap,
+  ) {
+    final parts = <String>[];
+    if (_searchQuery.isNotEmpty) parts.add('Cari: "$_searchQuery"');
+    if (_programFilter != null) {
+      parts.add('Prodi: ${programMap[_programFilter] ?? _programFilter}');
+    }
+    if (_concentrationFilter != null) {
+      parts.add('Konsentrasi: ${concMap[_concentrationFilter] ?? _concentrationFilter}');
+    }
+    if (_attendanceFilter != null) {
+      parts.add('Absensi: ${_attendanceFilter!.label}');
+    }
+    if (_cohortFilter != null) {
+      parts.add('Angkatan: $_cohortFilter');
+    }
+    return parts.isEmpty ? 'Semua responden (tanpa filter)' : parts.join(' • ');
+  }
+
+  Future<void> _showExportSheet(
+    List<RespondentResearchSummary> items,
+    String filterDescription,
+  ) async {
     if (_isExporting) return;
     if (items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tidak ada data responden untuk diexport.')),
+        const SnackBar(
+          content: Text('Tidak ada data responden untuk diexport.'),
+        ),
       );
       return;
     }
+
+    final selection = await showModalBottomSheet<({bool isExcel, CsvDatasetType csvType})>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => _ExportOptionsSheet(
+        respondentCount: items.length,
+        filterDescription: filterDescription,
+      ),
+    );
+
+    if (selection == null || !mounted) return;
+
     setState(() => _isExporting = true);
     try {
-      await ref.read(exportServiceProvider).exportAllRespondentsCsv(items);
+      final service = ref.read(exportServiceProvider);
+      if (selection.isExcel) {
+        await service.exportExcelWorkbook(
+          items,
+          filterDescription: filterDescription,
+        );
+      } else {
+        await service.exportCsvDataset(
+          items,
+          dataset: selection.csvType,
+          filterDescription: filterDescription,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              selection.isExcel
+                  ? 'Workbook Excel (.xlsx) siap dibagikan (${items.length} responden).'
+                  : 'File CSV ${selection.csvType.title} siap dibagikan (${items.length} responden).',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal export CSV: $e')),
+          SnackBar(content: Text('Gagal export data: $e')),
         );
       }
     } finally {
@@ -117,15 +180,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final currentFiltered = summariesAsync.value != null
         ? _applyFilters(summariesAsync.value!)
         : <RespondentResearchSummary>[];
+    final filterDescription = _buildFilterDescription(programMap, concMap);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Responden'),
         actions: [
           IconButton(
-            tooltip: 'Export Rekap CSV',
-            onPressed:
-                _isExporting ? null : () => _exportCsv(currentFiltered),
+            tooltip: 'Export Data (Excel / CSV)',
+            onPressed: _isExporting
+                ? null
+                : () => _showExportSheet(currentFiltered, filterDescription),
             icon: _isExporting
                 ? const SizedBox(
                     width: 18,
@@ -399,6 +464,138 @@ class _MiniBadge extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _ExportOptionsSheet extends StatefulWidget {
+  const _ExportOptionsSheet({
+    required this.respondentCount,
+    required this.filterDescription,
+  });
+
+  final int respondentCount;
+  final String filterDescription;
+
+  @override
+  State<_ExportOptionsSheet> createState() => _ExportOptionsSheetState();
+}
+
+class _ExportOptionsSheetState extends State<_ExportOptionsSheet> {
+  bool _isExcel = true;
+  CsvDatasetType _csvType = CsvDatasetType.rekapResponden;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Export Dataset Penelitian',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${widget.respondentCount} responden • ${widget.filterDescription}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.table_chart_outlined),
+                    label: Text('Excel (.xlsx)'),
+                  ),
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.description_outlined),
+                    label: Text('CSV (.csv)'),
+                  ),
+                ],
+                selected: {_isExcel},
+                onSelectionChanged: (val) =>
+                    setState(() => _isExcel = val.first),
+              ),
+              const SizedBox(height: 14),
+              if (_isExcel)
+                Card(
+                  child: const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Workbook Lengkap (5 Worksheet)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          '• Metadata (definisi variabel & catatan dataset)\n'
+                          '• Rekap Responden (identitas, SA, IPK, absensi)\n'
+                          '• Dataset Fuzzy Tsukamoto (READY / INCOMPLETE)\n'
+                          '• Detail Self Assessment (per pertanyaan)\n'
+                          '• Detail Absensi (per mata kuliah Sem 1–4)',
+                          style: TextStyle(fontSize: 13, height: 1.4),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                RadioGroup<CsvDatasetType>(
+                  groupValue: _csvType,
+                  onChanged: (val) {
+                    if (val != null) setState(() => _csvType = val);
+                  },
+                  child: Column(
+                    children: CsvDatasetType.values.map((type) {
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: RadioListTile<CsvDatasetType>(
+                          value: type,
+                          title: Text(
+                            type.title,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            type.subtitle,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(
+                    context,
+                    (isExcel: _isExcel, csvType: _csvType),
+                  );
+                },
+                icon: const Icon(Icons.share_outlined),
+                label: Text(
+                  _isExcel
+                      ? 'Export Excel (.xlsx)'
+                      : 'Export CSV (${_csvType.title})',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
